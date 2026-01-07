@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Feedback Analyzer</title>
+
+  <!-- Merged CSS -->
+  <style>
+    body {
+      font-family: Arial;
+      background-color: #f9f9f9;
+    }
+    button {
+      background-color: #4CAF50;
+      color: white;
+    }
+  </style>
+</head>
+
+<body>
+  <form id="feedbackForm">
+    <textarea id="feedback" placeholder="Enter your feedback"></textarea>
+    <button type="submit">Analyze</button>
+  </form>
+
+  <div id="resultBox"></div>
+
+  <script>
+    const form = document.getElementById("feedbackForm");
+    const resultBox = document.getElementById("resultBox");
+
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const feedback = document.getElementById("feedback").value;
+
+      try {
+        const response = await fetch("http://localhost:5000/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ feedbacks: [feedback] }),
+        });
+
+        const data = await response.json();
+        if (data.length > 0) {
+          const result = data[0];
+          resultBox.innerHTML = `<strong>Sentiment:</strong> ${result.predicted_sentiment}<br><strong>Reply:</strong> ${result.generated_reply}`;
+        } else {
+          resultBox.innerHTML = "No results received.";
+        }
+      } catch (error) {
+        console.error("Error:", error);
+        resultBox.innerHTML = "⚠️ Unable to connect to the backend.";
+      }
+    });
+  </script>
+</body>
+</html>

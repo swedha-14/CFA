@@ -1,0 +1,194 @@
+# app.py
+"""
+Streamlit frontend for Customer Feedback Analyzer (Demo)
+- Expects a model file at: models/baseline.joblib (containing {'vectorizer', 'model'})
+- Features:
+  * Single feedback prediction
+  * Batch CSV upload (column named 'text')
+  * Show probabilities, sentiment counts chart
+  * Generate simple reply templates based on sentiment
+  * Download results as CSV
+"""
+
+import streamlit as st
+import joblib
+import pandas as pd
+import os
+import io
+import numpy as np
+import matplotlib.pyplot as plt
+
+MODEL_PATH = "models/baseline.joblib"
+
+st.set_page_config(page_title="Customer Feedback Analyzer", layout="wide")
+st.title("🧠 Customer Feedback Analyzer — Demo")
+
+# ----------------------------
+# Utility functions
+# ----------------------------
+@st.cache_resource(show_spinner=False)
+def load_model(path=MODEL_PATH):
+    if not os.path.exists(path):
+        return None
+    return joblib.load(path)
+
+def predict_texts(texts, vectorizer, model):
+    # Accepts list of raw texts
+    X = vectorizer.transform([t.strip().lower() for t in texts])
+    preds = model.predict(X)
+    try:
+        probs = model.predict_proba(X)
+    except Exception:
+        probs = None
+    return preds, probs
+
+def make_reply(sentiment, text):
+    # Simple templated replies — you can extend these
+    if sentiment == "positive":
+        return "Thanks for your feedback! We're glad you enjoyed it. 😊"
+    if sentiment == "negative":
+        return ("We're sorry to hear that. Could you share more details so we can help? "
+                "We've logged this issue for our support team.")
+    if sentiment == "neutral":
+        return ("Thanks for your input — we appreciate suggestions. "
+                "We'll pass this to the product team for review.")
+    return ""
+
+# ----------------------------
+# Load model (show helpful message if missing)
+# ----------------------------
+m = load_model()
+if m is None:
+    st.warning(
+        f"No model found at `{MODEL_PATH}`. Please run the training script first.\n"
+        "See `train_baseline.py` to train a model (creates models/baseline.joblib)."
+    )
+    st.caption("You can still try the UI with sample text below, but predictions will be disabled.")
+else:
+    vec = m['vectorizer']
+    clf = m['model']
+
+# ----------------------------
+# Layout: left column input, right column results + chart
+# ----------------------------
+left, right = st.columns([1, 1])
+
+with left:
+    st.header("Single feedback")
+    single_text = st.text_area("Type or paste a single customer feedback here:", height=140)
+    st.markdown("**Quick examples:** \"App crashes on checkout\", \"Thanks — great update\"")
+    if st.button("Analyze single feedback"):
+        if not single_text.strip():
+            st.warning("Please enter feedback text to analyze.")
+        elif m is None:
+            st.error("Model not available. Train the model first.")
+        else:
+            preds, probs = predict_texts([single_text], vec, clf)
+            pred = preds[0]
+            st.success(f"Predicted sentiment: **{pred}**")
+            if probs is not None:
+                # show probability distribution in a small table
+                label_names = clf.classes_.tolist()
+                prob_series = pd.Series(probs[0], index=label_names)
+                st.table(prob_series.sort_values(ascending=False).rename("probability").to_frame())
+            # show a suggested reply
+            st.markdown("**Suggested reply:**")
+            st.info(make_reply(pred, single_text))
+
+    st.markdown("---")
+    st.header("Batch upload (CSV)")
+    st.markdown("Upload a CSV with a column named `text`. Results will include `predicted_label` and `prob_*` columns.")
+    uploaded = st.file_uploader("Upload CSV file", type=["csv"])
+    if uploaded is not None:
+        try:
+            df_in = pd.read_csv(uploaded)
+        except Exception as e:
+            st.error("Failed to read CSV. Ensure it is a valid CSV file.")
+            st.stop()
+
+        if 'text' not in df_in.columns:
+            st.error("CSV must contain a column named `text` (case-sensitive).")
+        else:
+            st.write("Preview of uploaded data:")
+            st.dataframe(df_in.head())
+
+            if st.button("Analyze uploaded data"):
+                if m is None:
+                    st.error("Model not available. Train the model first.")
+                else:
+                    texts = df_in['text'].astype(str).tolist()
+                    preds, probs = predict_texts(texts, vec, clf)
+                    df_out = df_in.copy()
+                    df_out['predicted_label'] = preds
+                    # add numeric probability columns if available
+                    if probs is not None:
+                        for i, label in enumerate(clf.classes_):
+                            df_out[f"prob_{label}"] = probs[:, i]
+                    st.success("Batch analysis complete — preview results below:")
+                    st.dataframe(df_out.head(50))
+
+                    # allow download
+                    towrite = io.StringIO()
+                    df_out.to_csv(towrite, index=False)
+                    towrite.seek(0)
+                    st.download_button("Download results CSV", towrite, file_name="feedback_predictions.csv", mime="text/csv")
+
+                    # set a variable in session_state for right column charts
+                    st.session_state['last_df'] = df_out
+
+with right:
+    st.header("Recent results & insights")
+    # If user ran batch earlier, show that
+    df_last = st.session_state.get('last_df', None)
+    if df_last is not None:
+        st.write("Preview of most recent batch analysis:")
+        st.dataframe(df_last.head(10))
+
+        # sentiment counts
+        counts = df_last['predicted_label'].value_counts().reindex(clf.classes_, fill_value=0)
+        st.markdown("**Sentiment counts (recent batch)**")
+        st.write(counts.to_frame("count"))
+
+        # chart with matplotlib (one plot)
+        fig, ax = plt.subplots()
+        ax.pie(counts.values, labels=counts.index, autopct="%1.0f%%", startangle=90)
+        ax.axis('equal')
+        st.pyplot(fig)
+    else:
+        st.info("No batch results yet. Upload a CSV and analyze to see charts here.")
+
+    st.markdown("---")
+    st.header("Live quick stats (from text input)")
+    if single_text and m is not None:
+        # run a quick live prediction without needing to press the button
+        try:
+            p, pr = predict_texts([single_text], vec, clf)
+            st.write("Live predicted label:", p[0])
+            if pr is not None:
+                label_names = clf.classes_.tolist()
+                probs_df = pd.DataFrame([pr[0]], columns=label_names)
+                st.table(probs_df.T.rename(columns={0: "probability"}))
+        except Exception:
+            pass
+
+    st.markdown("---")
+    st.header("Example replies & templates")
+    st.markdown("- **Positive**: Thank you! We're glad you liked it. 🎉")
+    st.markdown("- **Negative**: We're sorry. Could you share more details so we can fix it?")
+    st.markdown("- **Neutral**: Thanks for the suggestion — we'll review it.")
+
+st.markdown("---")
+st.caption("This is a demo frontend. For production, add authentication, logging, input validation, PII removal, rate limits, and monitoring.")
+
+# Footer: help links
+with st.expander("Troubleshooting & next steps"):
+    st.markdown("""
+    **If you see 'Model not found'**
+    1. Run `python preprocess.py` then `python train_baseline.py` to generate `models/baseline.joblib`.
+    2. Refresh this page after training completes.
+    
+    **To improve results**
+    - Add more labeled data (500+).
+    - Replace the model with a Transformer (Hugging Face) when you have more data.
+    - Add a category label column if you want topic classification as well.
+    """)

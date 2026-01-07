@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>AI Customer Feedback Analysis</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f7f8;
+            margin: 0;
+            padding: 0;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 40px auto;
+            padding: 30px;
+            background: #fff;
+            border-radius: 10px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+
+        label {
+            font-weight: bold;
+            display: block;
+            margin-bottom: 8px;
+            margin-top: 20px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 120px;
+            padding: 10px;
+            resize: vertical;
+            font-size: 16px;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+        }
+
+        button {
+            display: inline-block;
+            margin-top: 20px;
+            padding: 12px 25px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #45a049;
+        }
+
+        .results {
+            margin-top: 30px;
+        }
+
+        .feedback-result {
+            background: #f1f1f1;
+            border-left: 4px solid #4CAF50;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 5px;
+        }
+
+        .sentiment {
+            font-weight: bold;
+            color: #333;
+        }
+
+        .reply {
+            margin-top: 5px;
+            color: #555;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Customer Feedback Analysis</h1>
+    <label for="feedbackInput">Enter your feedback (one per line):</label>
+    <textarea id="feedbackInput" placeholder="Type feedback here..."></textarea>
+    <button onclick="analyzeFeedback()">Analyze Feedback</button>
+
+    <div class="results" id="results"></div>
+</div>
+
+<script>
+    async function analyzeFeedback() {
+        const feedbackText = document.getElementById("feedbackInput").value.trim();
+        const feedbacks = feedbackText.split('\n').filter(f => f.trim() !== "");
+
+        if (feedbacks.length === 0) {
+            alert("Please enter at least one feedback.");
+            return;
+        }
+
+        const response = await fetch('/predict', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ feedbacks: feedbacks })
+        });
+
+        const resultDiv = document.getElementById("results");
+        resultDiv.innerHTML = ""; // Clear old results
+
+        if (response.ok) {
+            const results = await response.json();
+            results.forEach(item => {
+                const div = document.createElement("div");
+                div.className = "feedback-result";
+                div.innerHTML = `
+                    <div><strong>Feedback:</strong> ${item.feedback}</div>
+                    <div class="sentiment">Sentiment: ${item.predicted_sentiment}</div>
+                    <div class="reply">Reply: ${item.generated_reply}</div>
+                `;
+                resultDiv.appendChild(div);
+            });
+        } else {
+            resultDiv.innerHTML = "<p style='color:red;'>Error analyzing feedback. Please try again.</p>";
+        }
+    }
+</script>
+
+</body>
+</html>

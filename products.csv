@@ -1,0 +1,11 @@
+name,category,price,description,image_url
+Laptop,Electronics,999.99,High-performance laptop for work and gaming,/static/images/laptop.jpg
+Smartphone,Electronics,699.99,Latest smartphone with advanced camera,/static/images/smartphone.jpg
+Headphones,Electronics,199.99,Noise-cancelling wireless headphones,/static/images/headphones.jpg
+Book,Books,19.99,Bestselling novel by a renowned author,/static/images/book.jpg
+Shoes,Clothing,89.99,Comfortable running shoes,/static/images/shoes.jpg
+Coffee Maker,Appliances,49.99,Automatic drip coffee maker,/static/images/coffee_maker.jpg
+Tablet,Electronics,399.99,Portable tablet for entertainment,/static/images/tablet.jpg
+Dress,Clothing,59.99,Elegant evening dress,/static/images/dress.jpg
+Novel,Books,14.99,Classic literature novel,/static/images/novel.jpg
+Blender,Appliances,79.99,High-speed kitchen blender,/static/images/blender.jpg
